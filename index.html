@@ -1,0 +1,2351 @@
+<!DOCTYPE html>
+<html lang="ko" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🔥 모닥불 (Modakbul) - 모임 일정 및 회비 관리</title>
+  <!-- SEO Meta Tags -->
+  <meta name="description" content="매주 타오르는 모닥불처럼 따뜻한 독서/영화 모임 일정 및 발제작 아카이브와 회비 장부 관리 대시보드">
+  
+  <!-- Font Setup -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            campfire: {
+              50: '#fff7ed',
+              100: '#ffedd5',
+              200: '#fed7aa',
+              300: '#fdba74',
+              400: '#fb923c',
+              500: '#f97316',
+              600: '#ea580c',
+              700: '#c2410c',
+              800: '#9a3412',
+              900: '#7c2d12',
+              950: '#230b02',
+            },
+            darkbg: {
+              DEFAULT: '#090B11',
+              card: '#121723',
+              border: '#1E293B',
+              accent: '#2A354F'
+            }
+          },
+          fontFamily: {
+            sans: ['Outfit', 'Noto Sans KR', 'sans-serif'],
+          },
+          animation: {
+            'flame': 'flameGlow 3s ease-in-out infinite alternate',
+            'float-spark': 'floatSpark 6s linear infinite',
+            'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- CSS Animation & Glassmorphism Utilities -->
+  <style>
+    @keyframes flameGlow {
+      0% { filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.4)) drop-shadow(0 0 20px rgba(239, 68, 68, 0.2)); }
+      100% { filter: drop-shadow(0 0 15px rgba(249, 115, 22, 0.7)) drop-shadow(0 0 35px rgba(239, 68, 68, 0.5)); transform: scale(1.03); }
+    }
+    
+    body {
+      background: radial-gradient(circle at 50% 0%, rgba(249, 115, 22, 0.12) 0%, rgba(9, 11, 17, 0) 60%),
+                  radial-gradient(circle at 10% 80%, rgba(236, 72, 153, 0.04) 0%, rgba(9, 11, 17, 0) 50%),
+                  #090B11;
+      overflow-x: hidden;
+      color: #F8FAFC;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090B11;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1E293B;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    .glass-panel {
+      background: rgba(18, 23, 35, 0.65);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .glass-input {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #F8FAFC;
+      transition: all 0.2s ease;
+    }
+
+    .glass-input:focus {
+      outline: none;
+      border-color: #F97316;
+      box-shadow: 0 0 10px rgba(249, 115, 22, 0.25);
+      background: rgba(15, 23, 42, 0.8);
+    }
+  </style>
+
+  <!-- React & Libraries via Cloudflare CDN (Korea Optimized & Extremely Fast) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dayjs/1.11.11/dayjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dayjs/1.11.11/locale/ko.min.js"></script>
+  <!-- Supabase CDN (Realtime Multi-Device Sync) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="h-full font-sans antialiased selection:bg-orange-500/30 selection:text-orange-200">
+
+  <!-- Background Animated Sparks (Canvas) -->
+  <canvas id="sparks-canvas" class="fixed inset-0 pointer-events-none z-0"></canvas>
+
+  <div id="root" class="relative z-10 min-h-screen flex flex-col"></div>
+
+  <!-- React Code (Babel Script) -->
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo } = React;
+
+    // Set dayjs locale to Korean
+    dayjs.locale('ko');
+
+    // SVGs for Icons (to ensure 100% reliability without dynamic imports)
+    const Icons = {
+      Flame: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+        </svg>
+      ),
+      Book: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M4 19.5V15a2 2 0 0 1 2-2h14" />
+          <path d="M20 15v6H6a2 2 0 0 1-2-2" />
+          <path d="M4 6V5a2 2 0 0 1 2-2h14v12H6a2 2 0 0 0-2 2" />
+        </svg>
+      ),
+      Film: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <rect width="18" height="18" x="3" y="3" rx="2" />
+          <path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4" />
+        </svg>
+      ),
+      Plus: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M5 12h14M12 5v14" />
+        </svg>
+      ),
+      Edit: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+        </svg>
+      ),
+      Trash: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6" />
+        </svg>
+      ),
+      Clock: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 6v6l4 2" />
+        </svg>
+      ),
+      Undo: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M3 7v6h6M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+        </svg>
+      ),
+      ChevronLeft: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="m15 18-6-6 6-6" />
+        </svg>
+      ),
+      ChevronRight: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      ),
+      Calendar: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M8 2v4M16 2v4M3 10h18M3 4h18a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+        </svg>
+      ),
+      Sparkles: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+          <path d="m5 3 1 2.5L8.5 6 6 7 5 9.5 4 7 1.5 6 4 5.5 5 3Z" />
+          <path d="m19 17 1 2.5 2.5.5-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5Z" />
+        </svg>
+      ),
+      Info: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 16v-4M12 8h.01" />
+        </svg>
+      ),
+      Check: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      ),
+      AlertCircle: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+      ),
+      Lock: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+      ),
+      Unlock: ({ className }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+          <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+        </svg>
+      )
+    };
+
+    // Helper functions for Date Calculations
+    const getWednesdaysAndLastFriday = (year, month) => {
+      const wednesdays = [];
+      let lastFriday = null;
+
+      // Month starts from 0 to 11 in JS Date, but input is 1-12
+      const totalDays = new Date(year, month, 0).getDate();
+
+      for (let day = 1; day <= totalDays; day++) {
+        const currentDate = new Date(year, month - 1, day);
+        const dayOfWeek = currentDate.getDay(); // 0: Sun, 3: Wed, 5: Fri
+
+        if (dayOfWeek === 3) {
+          wednesdays.push(new Date(currentDate));
+        }
+        if (dayOfWeek === 5) {
+          lastFriday = new Date(currentDate);
+        }
+      }
+
+      if (wednesdays.length === 0) return [];
+
+      // Replace the last Wednesday with the last Friday
+      const meetings = wednesdays.slice(0, -1).map(d => ({
+        date: dayjs(d).format('YYYY-MM-DD'),
+        dayOfWeek: '수',
+        isLastFriday: false
+      }));
+
+      if (lastFriday) {
+        meetings.push({
+          date: dayjs(lastFriday).format('YYYY-MM-DD'),
+          dayOfWeek: '금',
+          isLastFriday: true
+        });
+      }
+
+      meetings.sort((a, b) => new Date(a.date) - new Date(b.date));
+      return meetings;
+    };
+
+    // Initial Seed Mockup Data (June 2026)
+    const defaultMeetings = [
+      {
+        id: "1717300000001",
+        date: "2026-06-03",
+        dayOfWeek: "수",
+        type: "도서",
+        title: "소년이 온다 (한강)",
+        presenter: "홍길동",
+        postponed: false,
+        isLastFriday: false
+      },
+      {
+        id: "1717300000002",
+        date: "2026-06-10",
+        dayOfWeek: "수",
+        type: "영화",
+        title: "인셉션 (크리스토퍼 놀란)",
+        presenter: "김철수",
+        postponed: false,
+        isLastFriday: false
+      },
+      {
+        id: "1717300000003",
+        date: "2026-06-17",
+        dayOfWeek: "수",
+        type: "도서",
+        title: "사피엔스 (유발 하라리)",
+        presenter: "이영희",
+        postponed: false,
+        isLastFriday: false
+      },
+      {
+        id: "1717300000004",
+        date: "2026-06-26",
+        dayOfWeek: "금",
+        type: "영화",
+        title: "헤어질 결심 (박찬욱)",
+        presenter: "박민수",
+        postponed: false,
+        isLastFriday: true
+      }
+    ];
+
+    // Initial Seed Dues Mockup Data
+    const defaultDues = [
+      { id: "d1", name: "홍길동", amount: 10000, isLongTerm: false, status: "납부 완료" },
+      { id: "d2", name: "김철수", amount: 10000, isLongTerm: false, status: "미납" },
+      { id: "d3", name: "이영희", amount: 0, isLongTerm: true, status: "-" },
+      { id: "d4", name: "박민수", amount: 10000, isLongTerm: false, status: "납부 완료" }
+    ];
+
+    // Supabase Credentials (Realtime Multi-Device Sync)
+    const supabaseUrl = 'https://mlflcbbvjhzfpoizumku.supabase.co';
+    const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1sZmxjYmJ2amh6ZnBvaXp1bWt1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5NDUzMjQsImV4cCI6MjA5NjUyMTMyNH0.K7yUvd-8oYZrB_Kg1L748eNZ06fN02o6jOyVR-gsfyM';
+    const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+    // Defensive mapping functions to handle case conversions (snake_case from database <-> camelCase in React app)
+    const mapMeetingFromDB = (m) => ({
+      id: m.id,
+      date: m.date,
+      dayOfWeek: m.day_of_week || m.dayOfWeek || '',
+      type: m.type,
+      title: m.title,
+      presenter: m.presenter,
+      postponed: !!m.postponed,
+      isLastFriday: !!(m.is_last_friday !== undefined ? m.is_last_friday : m.isLastFriday)
+    });
+
+    const mapMeetingToDB = (m) => ({
+      id: m.id,
+      date: m.date,
+      day_of_week: m.dayOfWeek,
+      type: m.type,
+      title: m.title,
+      presenter: m.presenter,
+      postponed: m.postponed,
+      is_last_friday: m.isLastFriday
+    });
+
+    const mapDuesFromDB = (d) => ({
+      id: d.id,
+      name: d.name,
+      amount: Number(d.amount),
+      isLongTerm: !!(d.is_long_term !== undefined ? d.is_long_term : d.isLongTerm),
+      status: d.status
+    });
+
+    const mapDuesToDB = (d) => ({
+      id: d.id,
+      name: d.name,
+      amount: Number(d.amount),
+      is_long_term: d.isLongTerm,
+      status: d.status
+    });
+
+    // Reusable Custom Glassmorphic Confirm/Alert Modal
+    function CustomConfirmModal({ isOpen, title, message, confirmText, cancelText, onConfirm, onCancel, type }) {
+      if (!isOpen) return null;
+
+      const colors = {
+        warning: 'text-amber-400 border-amber-500/20 bg-amber-500/10',
+        danger: 'text-rose-400 border-rose-500/20 bg-rose-500/10',
+        info: 'text-orange-400 border-orange-500/20 bg-orange-500/10'
+      };
+
+      return (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fade-in">
+          <div className="w-full max-w-sm glass-panel rounded-2xl p-6 shadow-2xl border-white/10 animate-scale-up space-y-4">
+            <div className="flex items-center gap-3">
+              <div className={`p-2.5 rounded-xl border shrink-0 ${colors[type] || colors.info}`}>
+                {type === 'danger' && <Icons.Trash className="w-5 h-5" />}
+                {type === 'warning' && <Icons.AlertCircle className="w-5 h-5 animate-pulse" />}
+                {type === 'info' && <Icons.Info className="w-5 h-5" />}
+              </div>
+              <h3 className="font-bold text-base text-slate-100">{title}</h3>
+            </div>
+            
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">{message}</p>
+            
+            <div className="flex gap-3 pt-2">
+              {cancelText && (
+                <button
+                  onClick={onCancel}
+                  className="flex-1 py-2.5 px-4 rounded-xl border border-white/10 text-slate-300 font-semibold hover:bg-white/5 text-xs transition-colors"
+                >
+                  {cancelText}
+                </button>
+              )}
+              <button
+                onClick={onConfirm}
+                className={`flex-1 py-2.5 px-4 rounded-xl text-white font-bold text-xs transition-all transform active:scale-95 ${
+                  type === 'danger'
+                    ? 'bg-gradient-to-r from-red-500 to-rose-600 hover:shadow-[0_0_15px_rgba(239,68,68,0.3)]'
+                    : 'bg-gradient-to-r from-orange-500 to-rose-600 hover:shadow-[0_0_15px_rgba(249,115,22,0.3)]'
+                }`}
+              >
+                {confirmText || '확인'}
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Reusable Custom Postpone Selector Modal
+    function PostponeConfirmModal({ isOpen, presenterName, onShiftQueue, onKeepGap, onCancel }) {
+      if (!isOpen) return null;
+
+      return (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fade-in">
+          <div className="w-full max-w-md glass-panel rounded-2xl p-6 shadow-2xl border-white/10 animate-scale-up space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl border text-amber-400 border-amber-500/20 bg-amber-500/10">
+                <Icons.Clock className="w-5 h-5 animate-pulse" />
+              </div>
+              <h3 className="font-bold text-base text-slate-100">일정 연기 방식 선택</h3>
+            </div>
+            
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              <strong className="text-orange-400 font-semibold">'{presenterName}'</strong> 님의 발제 일정을 어떻게 연기하시겠습니까? 아래 방식 중 하나를 선택해 주세요.
+            </p>
+
+            <div className="space-y-3 pt-2">
+              <button
+                onClick={onShiftQueue}
+                className="w-full text-left p-3.5 rounded-xl border border-orange-500/30 hover:border-orange-500 bg-orange-500/5 hover:bg-orange-500/10 text-orange-400 transition-all flex flex-col gap-1 shadow-[0_0_15px_rgba(249,115,22,0.02)] group"
+              >
+                <span className="font-bold text-xs sm:text-sm flex items-center gap-1.5">
+                  <Icons.Sparkles className="w-4 h-4 text-orange-400" />
+                  방식 1. 자동 큐 재배정 (추천)
+                </span>
+                <span className="text-[11px] sm:text-xs text-slate-400 leading-normal pl-5">
+                  다음 주자들의 발제가 일주일씩 당겨져 공백을 메우고, 연기된 '{presenterName}' 님은 마지막 스케줄 뒤로 자동 밀려나 재배정됩니다.
+                </span>
+              </button>
+
+              <button
+                onClick={onKeepGap}
+                className="w-full text-left p-3.5 rounded-xl border border-white/10 hover:border-white/20 bg-white/5 hover:bg-white/10 text-slate-300 transition-all flex flex-col gap-1 group"
+              >
+                <span className="font-bold text-xs sm:text-sm flex items-center gap-1.5">
+                  <Icons.Calendar className="w-4 h-4 text-slate-400 group-hover:text-slate-200" />
+                  방식 2. 날짜 공백 유지 연기
+                </span>
+                <span className="text-[11px] sm:text-xs text-slate-400 leading-normal pl-5">
+                  해당 주차 날짜는 연기된 슬롯(공백 상태)으로 아카이빙되며, 다른 순번들의 날짜 조정 없이 빈 상태로 리스트에 유지됩니다.
+                </span>
+              </button>
+            </div>
+            
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={onCancel}
+                className="py-2.5 px-4 rounded-xl border border-white/10 text-slate-300 font-semibold hover:bg-white/5 text-xs transition-colors"
+              >
+                취소
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Reusable Custom Mobile Day Detail Popover
+    function DayDetailModal({ isOpen, onClose, meeting, onEdit, onPostpone, onRecover, onDelete, isAdmin }) {
+      if (!isOpen || !meeting) return null;
+
+      const isPostponed = meeting.postponed;
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in lg:hidden">
+          <div className="w-full max-w-sm glass-panel rounded-2xl p-6 shadow-2xl border-white/10 animate-scale-up space-y-4">
+            
+            {/* Popover Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-white/5">
+              <div className="flex items-center gap-2">
+                <div className={`p-2 rounded-lg border ${
+                  isPostponed
+                    ? 'border-red-500/20 bg-red-500/10 text-red-400'
+                    : meeting.type === '도서'
+                      ? 'border-orange-500/20 bg-orange-500/10 text-orange-400'
+                      : 'border-violet-500/20 bg-violet-500/10 text-violet-400'
+                }`}>
+                  {meeting.type === '도서' ? <Icons.Book className="w-4 h-4" /> : <Icons.Film className="w-4 h-4" />}
+                </div>
+                <span className="font-bold text-slate-100 text-sm">
+                  {dayjs(meeting.date).format('YYYY년 MM월 DD일')} ({meeting.dayOfWeek}요일)
+                </span>
+              </div>
+              <button 
+                onClick={onClose} 
+                className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-white/5 text-slate-400 hover:text-slate-100 transition-colors font-bold text-lg"
+              >
+                &times;
+              </button>
+            </div>
+
+            {/* Popover Content Card */}
+            <div className="space-y-3 py-1">
+              <div className="flex items-center gap-2">
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  isPostponed
+                    ? 'border-red-500/30 bg-red-500/10 text-red-400'
+                    : meeting.type === '도서'
+                      ? 'border-orange-500/30 bg-orange-500/10 text-orange-400'
+                      : 'border-violet-500/30 bg-violet-500/10 text-violet-400'
+                }`}>
+                  {meeting.type} 모임
+                </span>
+                
+                {isPostponed ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-red-500 bg-red-500/20 text-red-200">
+                    연기됨
+                  </span>
+                ) : meeting.isLastFriday ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-rose-500/30 bg-rose-500/10 text-rose-300">
+                    마지막주 금요일
+                  </span>
+                ) : null}
+              </div>
+
+              <h3 className={`font-bold text-base text-slate-100 leading-normal ${isPostponed ? 'line-through text-slate-500' : ''}`}>
+                {meeting.title}
+              </h3>
+
+              <div className="text-xs text-slate-400">
+                발제자: <span className="font-semibold text-slate-200 text-sm">{meeting.presenter}</span> 님
+              </div>
+            </div>
+
+            {/* Popover Action Buttons - Only visible to Admin */}
+            {isAdmin && (
+              <div className="pt-4 border-t border-white/5 flex gap-2">
+                <button
+                  onClick={() => {
+                    onEdit(meeting);
+                    onClose();
+                  }}
+                  className="flex-1 py-2 px-3 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Icons.Edit className="w-3.5 h-3.5" />
+                  수정
+                </button>
+
+                {isPostponed ? (
+                  <button
+                    onClick={() => {
+                      onRecover(meeting);
+                      onClose();
+                    }}
+                    className="flex-1 py-2 px-3 rounded-xl border border-orange-500/20 bg-orange-500/5 hover:bg-orange-500/10 text-orange-400 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Icons.Undo className="w-3.5 h-3.5" />
+                    복구
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      onPostpone(meeting);
+                      onClose();
+                    }}
+                    className="flex-1 py-2 px-3 rounded-xl border border-red-500/20 bg-red-500/5 hover:bg-red-500/10 text-red-400 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Icons.Clock className="w-3.5 h-3.5" />
+                    연기
+                  </button>
+                )}
+
+                <button
+                  onClick={() => {
+                    onDelete(meeting.id);
+                    onClose();
+                  }}
+                  className="p-2.5 rounded-xl border border-red-500/10 hover:border-red-500/20 bg-red-500/5 hover:bg-red-500/10 text-red-400 transition-colors"
+                  title="삭제"
+                >
+                  <Icons.Trash className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // Reusable Dues Manager Spreadsheet Component
+    function DuesManager({ dues, setDues, showToast, triggerConfirm, isAdmin }) {
+      const [editingAmountId, setEditingAmountId] = useState(null);
+      
+      const saveMemberToDB = async (member) => {
+        try {
+          const { error } = await supabaseClient.from('dues').upsert([mapDuesToDB(member)]);
+          if (error) console.error('DB upsert error for dues member:', error);
+        } catch (e) {
+          console.error(e);
+        }
+      };
+
+      const handleAddMember = async () => {
+        const newMember = {
+          id: String(Date.now()),
+          name: '새 모임원',
+          amount: 10000,
+          isLongTerm: false,
+          status: '미납'
+        };
+        setDues([...dues, newMember]);
+        
+        try {
+          const { error } = await supabaseClient.from('dues').insert([mapDuesToDB(newMember)]);
+          if (error) console.error('DB insert error:', error);
+        } catch (e) {
+          console.error(e);
+        }
+        showToast('새 멤버가 회비 명부에 추가되었습니다.');
+      };
+
+      const handleDeleteMember = (id, name) => {
+        triggerConfirm({
+          isOpen: true,
+          title: '회원 삭제 경고',
+          message: `회비 장부에서 '${name || '이름 없음'}' 님의 데이터를 영구히 제거하시겠습니까?`,
+          type: 'danger',
+          confirmText: '삭제 실행',
+          cancelText: '취소',
+          onConfirm: async () => {
+            setDues(prev => prev.filter(d => d.id !== id));
+            
+            try {
+              const { error } = await supabaseClient.from('dues').delete().eq('id', id);
+              if (error) console.error('DB delete error:', error);
+            } catch (e) {
+              console.error(e);
+            }
+            
+            showToast('멤버 정보가 장부에서 삭제되었습니다.', 'error');
+            triggerConfirm(prev => ({ ...prev, isOpen: false }));
+          },
+          onCancel: () => triggerConfirm(prev => ({ ...prev, isOpen: false }))
+        });
+      };
+
+      const handleUpdateAndSyncMember = (id, field, value, shouldSync = false) => {
+        const originalMember = dues.find(m => m.id === id);
+        if (!originalMember) return;
+
+        const updatedMember = { ...originalMember, [field]: value };
+        if (field === 'isLongTerm') {
+          if (value === true) {
+            updatedMember.amount = 0;
+            updatedMember.status = '-';
+          } else {
+            updatedMember.amount = 10000; // Reset to default fee
+            updatedMember.status = '미납';
+          }
+        }
+
+        // 1. Update state locally
+        setDues(prev => prev.map(m => m.id === id ? updatedMember : m));
+
+        // 2. Sync to Supabase
+        if (shouldSync) {
+          saveMemberToDB(updatedMember);
+        }
+      };
+
+      return (
+        <div className="glass-panel rounded-3xl p-6 shadow-2xl space-y-6 w-full animate-fade-in max-w-4xl mx-auto border-white/5">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/5">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 bg-orange-500/10 rounded-2xl border border-orange-500/20 text-orange-500">
+                <Icons.Flame className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-slate-100 flex items-center gap-2">월회비 납부 장부</h2>
+                <p className="text-xs text-slate-400 mt-0.5">멤버별 회비 납부 내역 및 장기 쉬어가는 멤버(장기 신청) 추적</p>
+              </div>
+            </div>
+
+            {isAdmin && (
+              <button
+                onClick={handleAddMember}
+                className="py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-orange-500 to-rose-600 text-white hover:shadow-[0_0_15px_rgba(249,115,22,0.3)] transition-all flex items-center justify-center gap-1.5 transform active:scale-95 self-start sm:self-auto"
+              >
+                <Icons.Plus className="w-4 h-4" />
+                멤버 추가
+              </button>
+            )}
+          </div>
+
+          {/* Dues Grid Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[600px]">
+              <thead>
+                <tr className="border-b border-white/10 text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  <th className="py-4 px-4 w-[30%]">멤버명</th>
+                  <th className="py-4 px-4 w-[25%]">금액</th>
+                  <th className="py-4 px-4 w-[20%] text-center">장기 사용 여부</th>
+                  <th className="py-4 px-4 w-[15%]">납부 상태</th>
+                  {isAdmin && <th className="py-4 px-4 w-[10%] text-center">관리</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5 text-sm">
+                {dues.length === 0 ? (
+                  <tr>
+                    <td colSpan={isAdmin ? 5 : 4} className="py-20 text-center text-slate-500">
+                      <div className="flex flex-col items-center justify-center space-y-3">
+                        <Icons.Calendar className="w-12 h-12 text-slate-700" />
+                        <p className="font-semibold text-slate-400">장부에 기록된 멤버가 없습니다.</p>
+                        {isAdmin && <p className="text-xs text-slate-500">위의 [멤버 추가] 버튼을 눌러 회비를 기록해 보세요.</p>}
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  dues.map((member) => {
+                    const isLt = member.isLongTerm;
+
+                    return (
+                      <tr 
+                        key={member.id}
+                        className={`transition-all ${
+                          isLt 
+                            ? 'bg-slate-950/20 text-slate-500 opacity-55 saturate-50 select-none' 
+                            : 'hover:bg-white/5 text-slate-200'
+                        }`}
+                      >
+                        {/* 1. 멤버명 */}
+                        <td className="py-3 px-4">
+                          <input
+                            type="text"
+                            value={member.name}
+                            disabled={!isAdmin}
+                            onChange={(e) => handleUpdateAndSyncMember(member.id, 'name', e.target.value, false)}
+                            onBlur={() => {
+                              const m = dues.find(x => x.id === member.id);
+                              if (m) saveMemberToDB(m);
+                            }}
+                            onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
+                            className={`bg-transparent border-b border-transparent focus:outline-none py-1.5 px-2 w-full font-medium transition-all ${
+                              isAdmin ? 'hover:border-white/20 focus:border-orange-500' : 'cursor-default'
+                            }`}
+                            placeholder={isAdmin ? "이름 입력" : "이름 없음"}
+                          />
+                        </td>
+
+                        {/* 2. 금액 */}
+                        <td className="py-3 px-4">
+                          {editingAmountId === member.id && isAdmin && !isLt ? (
+                            <div className="flex items-center gap-1.5 max-w-[140px]">
+                              <input
+                                type="number"
+                                value={member.amount}
+                                onChange={(e) => handleUpdateAndSyncMember(member.id, 'amount', Number(e.target.value), false)}
+                                onBlur={() => {
+                                  setEditingAmountId(null);
+                                  const m = dues.find(x => x.id === member.id);
+                                  if (m) saveMemberToDB(m);
+                                }}
+                                onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
+                                className="bg-transparent border-b border-orange-500 focus:outline-none py-1.5 px-2 w-full text-right font-bold text-orange-400"
+                                min="0"
+                                step="1000"
+                                autoFocus
+                              />
+                              <span className="text-xs font-bold text-slate-500 shrink-0">원</span>
+                            </div>
+                          ) : (
+                            <div 
+                              onClick={() => { if (isAdmin && !isLt) setEditingAmountId(member.id); }}
+                              className={`py-1.5 px-2 font-bold text-right max-w-[140px] truncate ${
+                                isLt
+                                  ? 'text-slate-600 cursor-not-allowed'
+                                  : isAdmin
+                                    ? 'text-orange-400 cursor-pointer border-b border-dashed border-orange-500/30 hover:border-orange-500/70'
+                                    : 'text-orange-400'
+                              }`}
+                            >
+                              {Number(member.amount).toLocaleString()}원
+                            </div>
+                          )}
+                        </td>
+
+                        {/* 3. 장기 사용 여부 */}
+                        <td className="py-3 px-4 text-center">
+                          <input
+                            type="checkbox"
+                            checked={member.isLongTerm}
+                            disabled={!isAdmin}
+                            onChange={(e) => handleUpdateAndSyncMember(member.id, 'isLongTerm', e.target.checked, true)}
+                            className="w-4 h-4 rounded border-slate-700 bg-slate-800 text-orange-500 focus:ring-orange-500/50 cursor-pointer accent-orange-500"
+                            title={
+                              isLt 
+                                ? "장기 멤버 신청으로 금액이 0원, 납부 상태는 '-'로 자동 제한되어 있습니다." 
+                                : "체크 시 금액이 0원, 납부 상태는 '-'로 강제 전환됩니다."
+                            }
+                          />
+                        </td>
+
+                        {/* 4. 납부 상태 */}
+                        <td className="py-3 px-4">
+                          <select
+                            value={member.status}
+                            disabled={isLt || !isAdmin}
+                            onChange={(e) => handleUpdateAndSyncMember(member.id, 'status', e.target.value, true)}
+                            className={`bg-slate-900 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-bold focus:outline-none focus:border-orange-500 cursor-pointer transition-colors ${
+                              isLt || !isAdmin
+                                ? 'text-slate-600 bg-slate-950/40 cursor-default border-transparent font-medium'
+                                : member.status === '납부 완료'
+                                  ? 'text-emerald-400 border-emerald-500/20 bg-emerald-500/5 hover:border-emerald-500/40'
+                                  : 'text-rose-400 border-rose-500/20 bg-rose-500/5 hover:border-rose-500/40'
+                            }`}
+                          >
+                            <option value="미납">미납</option>
+                            <option value="납부 완료">납부 완료</option>
+                            <option value="-">-</option>
+                          </select>
+                        </td>
+
+                        {/* 5. 관리 */}
+                        {isAdmin && (
+                          <td className="py-3 px-4 text-center">
+                            <button
+                              onClick={() => handleDeleteMember(member.id, member.name)}
+                              className="p-1.5 rounded-lg border border-transparent hover:border-red-500/15 hover:bg-red-500/5 text-slate-400 hover:text-red-400 transition-colors inline-flex items-center justify-center"
+                              title="삭제"
+                            >
+                              <Icons.Trash className="w-4 h-4" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Dues Footer Legend */}
+          <div className="flex items-center justify-between text-xs text-slate-500 pt-4 border-t border-white/5">
+            <div>
+              회비 등록 멤버: <span className="text-slate-300 font-bold">{dues.length}</span> 명
+            </div>
+            <p className="italic text-[10px] sm:text-xs">
+              {isAdmin 
+                ? "💡 금액을 직접 클릭하여 수정하거나, 장기를 토글해 면제 상태로 바꿀 수 있습니다." 
+                : "👁️ 일반 모드(조회 전용)로 가동 중입니다. 편집은 관리자 로그인 후 가능합니다."}
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    // Admin Login Modal Component
+    function LoginModal({ isOpen, onClose, onLogin, adminPassword }) {
+      const [pw, setPw] = useState('');
+      const [errorMsg, setErrorMsg] = useState('');
+
+      useEffect(() => {
+        if (isOpen) {
+          setPw('');
+          setErrorMsg('');
+        }
+      }, [isOpen]);
+
+      if (!isOpen) return null;
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (pw === adminPassword) {
+          onLogin();
+          onClose();
+        } else {
+          setErrorMsg('비밀번호가 올바르지 않습니다.');
+        }
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-sm glass-panel rounded-2xl overflow-hidden shadow-2xl border-white/10 flex flex-col animate-scale-up">
+            <div className="px-6 py-5 border-b border-white/5 bg-gradient-to-r from-orange-500/10 to-transparent flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Icons.Lock className="w-5 h-5 text-orange-500" />
+                <h3 className="font-semibold text-lg text-slate-100">관리자 로그인</h3>
+              </div>
+              <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-white/5 text-slate-400 hover:text-slate-100 transition-colors">
+                <span className="text-xl leading-none">&times;</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">관리자 비밀번호</label>
+                <input
+                  type="password"
+                  placeholder="••••"
+                  value={pw}
+                  onChange={(e) => setPw(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl glass-input pl-4 text-center tracking-widest text-lg"
+                  required
+                  autoFocus
+                />
+                {errorMsg && <p className="text-xs text-rose-500 mt-2 font-medium">{errorMsg}</p>}
+              </div>
+
+              <div className="pt-2 flex gap-3">
+                <button type="button" onClick={onClose} className="flex-1 py-3 px-4 rounded-xl border border-white/10 text-slate-300 font-semibold hover:bg-white/5 transition-colors text-sm">
+                  취소
+                </button>
+                <button type="submit" className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-rose-600 text-white font-bold hover:shadow-[0_0_20px_rgba(249,115,22,0.4)] transition-all transform active:scale-95 text-sm">
+                  로그인
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    // Admin Change Password Modal Component
+    function ChangePasswordModal({ isOpen, onClose, onChangePassword, currentPassword, triggerConfirm }) {
+      const [currPw, setCurrPw] = useState('');
+      const [newPw, setNewPw] = useState('');
+      const [confirmPw, setConfirmPw] = useState('');
+      const [errorMsg, setErrorMsg] = useState('');
+
+      useEffect(() => {
+        if (isOpen) {
+          setCurrPw('');
+          setNewPw('');
+          setConfirmPw('');
+          setErrorMsg('');
+        }
+      }, [isOpen]);
+
+      if (!isOpen) return null;
+
+      // Strict Password Rule Verification (English, numbers, special characters, max 8 chars, no spaces)
+      const validatePassword = (pw) => {
+        if (!pw) return false;
+        if (pw.length > 8) return false;
+        if (/\s/.test(pw)) return false; // Contains space
+        const hasLetter = /[a-zA-Z]/.test(pw);
+        const hasNumber = /[0-9]/.test(pw);
+        const hasSpecial = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(pw);
+        return hasLetter && hasNumber && hasSpecial;
+      };
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        
+        if (currPw !== currentPassword) {
+          setErrorMsg('현재 비밀번호가 일치하지 않습니다.');
+          return;
+        }
+        
+        if (newPw !== confirmPw) {
+          setErrorMsg('새 비밀번호 확인이 일치하지 않습니다.');
+          return;
+        }
+
+        if (!validatePassword(newPw)) {
+          triggerConfirm({
+            isOpen: true,
+            title: '비밀번호 규칙 오류',
+            message: '비밀번호는 영문, 숫자, 특수기호를 포함하여 8자 이하로 입력해주세요. (공백 제외)',
+            type: 'warning',
+            confirmText: '확인',
+            cancelText: '',
+            onConfirm: () => triggerConfirm(prev => ({ ...prev, isOpen: false })),
+            onCancel: () => triggerConfirm(prev => ({ ...prev, isOpen: false }))
+          });
+          return;
+        }
+
+        onChangePassword(newPw);
+        onClose();
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-md glass-panel rounded-2xl overflow-hidden shadow-2xl border-white/10 flex flex-col animate-scale-up">
+            <div className="px-6 py-5 border-b border-white/5 bg-gradient-to-r from-orange-500/10 to-transparent flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Icons.Lock className="w-5 h-5 text-orange-500" />
+                <h3 className="font-semibold text-lg text-slate-100">비밀번호 변경</h3>
+              </div>
+              <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-white/5 text-slate-400 hover:text-slate-100 transition-colors">
+                <span className="text-xl leading-none">&times;</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">현재 비밀번호</label>
+                <input
+                  type="password"
+                  value={currPw}
+                  onChange={(e) => setCurrPw(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl glass-input"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">새 비밀번호</label>
+                <input
+                  type="password"
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl glass-input"
+                  placeholder="영문+숫자+특수문자 필수, 8자 이하"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">새 비밀번호 확인</label>
+                <input
+                  type="password"
+                  value={confirmPw}
+                  onChange={(e) => setConfirmPw(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl glass-input"
+                  required
+                />
+              </div>
+
+              {errorMsg && <p className="text-xs text-rose-500 font-medium">{errorMsg}</p>}
+
+              <div className="pt-2 flex gap-3">
+                <button type="button" onClick={onClose} className="flex-1 py-3 px-4 rounded-xl border border-white/10 text-slate-300 font-semibold hover:bg-white/5 transition-colors text-sm">
+                  취소
+                </button>
+                <button type="submit" className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-rose-600 text-white font-bold hover:shadow-[0_0_20px_rgba(249,115,22,0.4)] transition-all transform active:scale-95 text-sm">
+                  변경하기
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    // Notification Component (Toast)
+    function Toast({ message, type, onClose }) {
+      useEffect(() => {
+        const timer = setTimeout(onClose, 3000);
+        return () => clearTimeout(timer);
+      }, [onClose]);
+
+      const colors = {
+        success: 'border-orange-500 bg-darkbg-card/90 text-orange-400',
+        error: 'border-red-500 bg-darkbg-card/90 text-red-400',
+        info: 'border-blue-500 bg-darkbg-card/90 text-blue-400'
+      };
+
+      return (
+        <div className={`fixed bottom-5 right-5 z-50 flex items-center gap-3 px-5 py-4 rounded-xl border glass-panel shadow-2xl transition-all duration-300 animate-slide-in ${colors[type] || colors.success}`}>
+          {type === 'success' && <Icons.Flame className="w-5 h-5 animate-pulse" />}
+          {type === 'error' && <Icons.AlertCircle className="w-5 h-5" />}
+          {type === 'info' && <Icons.Info className="w-5 h-5" />}
+          <span className="font-medium text-sm text-slate-200">{message}</span>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-200 ml-4 font-bold">×</button>
+        </div>
+      );
+    }
+
+    // Modal Component for Create & Edit
+    function MeetingModal({ isOpen, onClose, onSave, editingMeeting, activeMonth, defaultDateStr }) {
+      const [type, setType] = useState('도서');
+      const [date, setDate] = useState('');
+      const [title, setTitle] = useState('');
+      const [presenter, setPresenter] = useState('');
+
+      useEffect(() => {
+        if (isOpen) {
+          if (editingMeeting) {
+            setType(editingMeeting.type);
+            setDate(editingMeeting.date);
+            setTitle(editingMeeting.title);
+            setPresenter(editingMeeting.presenter);
+          } else {
+            setType('도서');
+            if (defaultDateStr) {
+              setDate(defaultDateStr);
+            } else {
+              const defaultDate = dayjs(activeMonth).startOf('month').format('YYYY-MM-DD');
+              setDate(defaultDate);
+            }
+            setTitle('');
+            setPresenter('');
+          }
+        }
+      }, [isOpen, editingMeeting, activeMonth, defaultDateStr]);
+
+      if (!isOpen) return null;
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!date || !title.trim() || !presenter.trim()) {
+          alert('모든 필드를 입력해 주세요.');
+          return;
+        }
+
+        const dateObj = dayjs(date);
+        const dayOfWeekStr = dateObj.format('dd');
+
+        onSave({
+          id: editingMeeting ? editingMeeting.id : String(Date.now()),
+          date,
+          dayOfWeek: dayOfWeekStr,
+          type,
+          title: title.trim(),
+          presenter: presenter.trim(),
+          postponed: editingMeeting ? editingMeeting.postponed : false,
+          isLastFriday: editingMeeting ? editingMeeting.isLastFriday : false
+        });
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-md glass-panel rounded-2xl overflow-hidden shadow-2xl border-white/10 flex flex-col animate-scale-up">
+            {/* Modal Header */}
+            <div className="px-6 py-5 border-b border-white/5 bg-gradient-to-r from-orange-500/10 to-transparent flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Icons.Flame className="w-5 h-5 text-orange-500" />
+                <h3 className="font-semibold text-lg text-slate-100">
+                  {editingMeeting ? '일정 수정하기' : '새로운 일정 추가'}
+                </h3>
+              </div>
+              <button 
+                onClick={onClose}
+                className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-white/5 rounded-lg transition-colors"
+              >
+                <span className="text-xl leading-none">&times;</span>
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              {/* Type Select */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">구분</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setType('도서')}
+                    className={`py-3 px-4 rounded-xl border flex items-center justify-center gap-2 font-medium transition-all ${
+                      type === '도서'
+                        ? 'border-orange-500 bg-orange-500/15 text-orange-400 shadow-[0_0_12px_rgba(249,115,22,0.15)]'
+                        : 'border-white/5 bg-white/5 text-slate-400 hover:bg-white/10'
+                    }`}
+                  >
+                    <Icons.Book className="w-4 h-4" />
+                    도서 모임
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setType('영화')}
+                    className={`py-3 px-4 rounded-xl border flex items-center justify-center gap-2 font-medium transition-all ${
+                      type === '영화'
+                        ? 'border-violet-500 bg-violet-500/15 text-violet-400 shadow-[0_0_12px_rgba(139,92,246,0.15)]'
+                        : 'border-white/5 bg-white/5 text-slate-400 hover:bg-white/10'
+                    }`}
+                  >
+                    <Icons.Film className="w-4 h-4" />
+                    영화 모임
+                  </button>
+                </div>
+              </div>
+
+              {/* Date Input */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">일자</label>
+                <div className="relative">
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl glass-input pl-11"
+                    required
+                  />
+                  <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                    <Icons.Calendar className="w-4 h-4" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Presenter Input */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">발제자 이름</label>
+                <input
+                  type="text"
+                  placeholder="예: 홍길동"
+                  value={presenter}
+                  onChange={(e) => setPresenter(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl glass-input"
+                  required
+                />
+              </div>
+
+              {/* Title Input */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">발제작 제목</label>
+                <input
+                  type="text"
+                  placeholder="도서명 또는 영화명 기입"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl glass-input"
+                  required
+                />
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-4 flex gap-3">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex-1 py-3.5 px-4 rounded-xl border border-white/10 text-slate-300 font-semibold hover:bg-white/5 transition-colors"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-3.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-rose-600 text-white font-bold hover:shadow-[0_0_20px_rgba(249,115,22,0.4)] transition-all transform active:scale-95"
+                >
+                  {editingMeeting ? '수정 완료' : '추가하기'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    // Main App Component
+    function App() {
+      // Virtual Routing state
+      const [activeTab, setActiveTab] = useState('schedule'); // 'schedule' | 'dues'
+
+      // Admin Authentication & Session State (Saved in LocalStorage)
+      const [isAdmin, setIsAdmin] = useState(() => {
+        const stored = localStorage.getItem('modakbul_is_admin');
+        return stored === 'true';
+      });
+
+      const [adminPassword, setAdminPassword] = useState(() => {
+        const stored = localStorage.getItem('modakbul_admin_password');
+        return stored || '1234';
+      });
+
+      // Load meetings from LocalStorage or seed default data (With 100% Robust Parsing)
+      const [meetings, setMeetings] = useState(() => {
+        const stored = localStorage.getItem('modakbul_meetings');
+        if (stored && stored !== 'undefined' && stored !== 'null') {
+          try {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed)) {
+              return parsed;
+            }
+          } catch (e) {
+            console.error('Failed to parse meetings', e);
+          }
+        }
+        return defaultMeetings;
+      });
+
+      // Load dues from LocalStorage or seed default dues (With 100% Robust Parsing)
+      const [dues, setDues] = useState(() => {
+        const stored = localStorage.getItem('modakbul_dues');
+        if (stored && stored !== 'undefined' && stored !== 'null') {
+          try {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed)) {
+              return parsed;
+            }
+          } catch (e) {
+            console.error('Failed to parse dues', e);
+          }
+        }
+        return defaultDues;
+      });
+
+      // UI State
+      const [currentYear, setCurrentYear] = useState(2026);
+      const [currentMonth, setCurrentMonth] = useState(6); // June 2026 is default
+      const [selectedDate, setSelectedDate] = useState(null); // Clicked date from calendar
+      const [isModalOpen, setIsModalOpen] = useState(false);
+      const [editingMeeting, setEditingMeeting] = useState(null);
+      const [toast, setToast] = useState(null);
+      
+      // Filter Type State
+      const [typeFilter, setTypeFilter] = useState('전체');
+
+      // Admin Auth Modals
+      const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+      const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
+
+      // Custom Modal States
+      const [customConfirm, setCustomConfirm] = useState({
+        isOpen: false,
+        title: '',
+        message: '',
+        type: 'info',
+        confirmText: '',
+        cancelText: '',
+        onConfirm: null,
+        onCancel: null
+      });
+
+      const [postponeConfirm, setPostponeConfirm] = useState({
+        isOpen: false,
+        meeting: null
+      });
+
+      const [dayDetail, setDayDetail] = useState({
+        isOpen: false,
+        meeting: null
+      });
+
+      // Sync settings to localStorage
+      useEffect(() => {
+        localStorage.setItem('modakbul_is_admin', String(isAdmin));
+      }, [isAdmin]);
+
+      useEffect(() => {
+        localStorage.setItem('modakbul_admin_password', adminPassword);
+      }, [adminPassword]);
+
+      // Save meetings to localstorage whenever they change
+      useEffect(() => {
+        localStorage.setItem('modakbul_meetings', JSON.stringify(meetings));
+      }, [meetings]);
+
+      // Save dues to localstorage whenever they change
+      useEffect(() => {
+        localStorage.setItem('modakbul_dues', JSON.stringify(dues));
+      }, [dues]);
+
+      // Fetch meetings and dues from Supabase (Realtime Multi-Device Sync)
+      const fetchData = async () => {
+        try {
+          // 1. Fetch meetings
+          const { data: dbMeetings, error: meetError } = await supabaseClient
+            .from('meetings')
+            .select('*');
+          
+          let currentMeetings = [];
+          if (meetError) {
+            console.error('Error fetching meetings from DB:', meetError);
+          } else if (dbMeetings && dbMeetings.length > 0) {
+            currentMeetings = dbMeetings.map(mapMeetingFromDB);
+            setMeetings(currentMeetings.sort((a, b) => new Date(a.date) - new Date(b.date)));
+          } else {
+            // Seed meetings if empty
+            const seedData = defaultMeetings.map(mapMeetingToDB);
+            const { error: seedError } = await supabaseClient.from('meetings').insert(seedData);
+            if (seedError) console.error('Error seeding meetings:', seedError);
+            setMeetings(defaultMeetings);
+          }
+
+          // 2. Fetch dues
+          const { data: dbDues, error: duesError } = await supabaseClient
+            .from('dues')
+            .select('*');
+
+          let currentDues = [];
+          if (duesError) {
+            console.error('Error fetching dues from DB:', duesError);
+          } else if (dbDues && dbDues.length > 0) {
+            currentDues = dbDues.map(mapDuesFromDB);
+            setDues(currentDues);
+          } else {
+            // Seed dues if empty
+            const seedData = defaultDues.map(mapDuesToDB);
+            const { error: seedError } = await supabaseClient.from('dues').insert(seedData);
+            if (seedError) console.error('Error seeding dues:', seedError);
+            setDues(defaultDues);
+          }
+
+          // 3. Fetch admin password setting
+          const { data: dbSettings, error: settingsError } = await supabaseClient
+            .from('settings')
+            .select('*')
+            .eq('key', 'admin_password')
+            .maybeSingle();
+
+          if (settingsError) {
+            console.error('Error fetching admin password from DB:', settingsError);
+          } else if (dbSettings) {
+            setAdminPassword(dbSettings.value);
+          } else {
+            // Seed settings table if empty or not found
+            await supabaseClient.from('settings').upsert([{ key: 'admin_password', value: '1234' }]);
+            setAdminPassword('1234');
+          }
+        } catch (e) {
+          console.error('Error initializing data from Supabase:', e);
+        }
+      };
+
+      useEffect(() => {
+        fetchData();
+      }, []);
+
+      // Pre-padded activeMonthStr for safe parsing in all dayjs versions
+      const activeMonthStr = useMemo(() => {
+        return `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
+      }, [currentYear, currentMonth]);
+
+      // Trigger toast message
+      const showToast = (message, type = 'success') => {
+        setToast({ message, type });
+      };
+
+      // Auto Generate Regular Meetings for Current Month (Triggered by Custom Modal)
+      const executeGenerate = async () => {
+        const skeleton = getWednesdaysAndLastFriday(currentYear, currentMonth);
+        
+        const generated = skeleton.map((slot, index) => {
+          const type = index % 2 === 0 ? '도서' : '영화';
+          return {
+            id: String(Date.now() + index),
+            date: slot.date,
+            dayOfWeek: slot.dayOfWeek,
+            type,
+            title: `발제작을 작성해 주세요 (${type})`,
+            presenter: '발제자 미정',
+            postponed: false,
+            isLastFriday: slot.isLastFriday
+          };
+        });
+
+        const otherMeetings = meetings.filter(m => {
+          const mDate = dayjs(m.date);
+          return !(mDate.year() === currentYear && (mDate.month() + 1) === currentMonth);
+        });
+
+        setMeetings([...otherMeetings, ...generated].sort((a, b) => new Date(a.date) - new Date(b.date)));
+        
+        // Supabase sync
+        try {
+          const startStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}-01`;
+          const endStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${dayjs(startStr).daysInMonth()}`;
+          
+          // Delete existing this month first
+          const { error: delError } = await supabaseClient.from('meetings').delete().gte('date', startStr).lte('date', endStr);
+          if (delError) console.error('DB delete error for month:', delError);
+          
+          // Insert generated ones
+          const { error: insError } = await supabaseClient.from('meetings').insert(generated.map(mapMeetingToDB));
+          if (insError) console.error('DB insert error for month:', insError);
+        } catch (e) {
+          console.error(e);
+        }
+
+        showToast(`${currentYear}년 ${currentMonth}월의 정기 모임 일정이 자동 생성되었습니다!`);
+      };
+
+      const handleGenerateRegularMeetings = () => {
+        const existingThisMonth = meetings.filter(m => {
+          const mDate = dayjs(m.date);
+          return mDate.year() === currentYear && (mDate.month() + 1) === currentMonth;
+        });
+
+        if (existingThisMonth.length > 0) {
+          setCustomConfirm({
+            isOpen: true,
+            title: '정기 일정 생성 경고',
+            message: `${currentYear}년 ${currentMonth}월에 이미 등록된 모임 일정이 존재합니다.\n\n정기 일정 생성 시 기존 해당 월의 데이터가 초기화되고 수요일/마지막 주 금요일 규칙으로 재생성됩니다. 진행하시겠습니까?`,
+            type: 'warning',
+            confirmText: '초기화 후 생성',
+            cancelText: '취소',
+            onConfirm: () => {
+              executeGenerate();
+              setCustomConfirm(prev => ({ ...prev, isOpen: false }));
+            },
+            onCancel: () => setCustomConfirm(prev => ({ ...prev, isOpen: false }))
+          });
+        } else {
+          executeGenerate();
+        }
+      };
+
+      // Reset All Data to original default seed
+      const handleResetData = () => {
+        setCustomConfirm({
+          isOpen: true,
+          title: '데이터 전체 초기화',
+          message: '로컬 저장소의 모든 일정 및 회비 대장을 삭제하고\n기본 데모 데이터 상태로 리셋하시겠습니까?\n이 작업은 되돌릴 수 없습니다.',
+          type: 'danger',
+          confirmText: '공장 초기화 실행',
+          cancelText: '취소',
+          onConfirm: async () => {
+            setMeetings(defaultMeetings);
+            setDues(defaultDues);
+            setCurrentYear(2026);
+            setCurrentMonth(6);
+            localStorage.removeItem('modakbul_meetings');
+            localStorage.removeItem('modakbul_dues');
+            
+            // Supabase reset
+            try {
+              // Delete all
+              await supabaseClient.from('meetings').delete().neq('id', '0');
+              await supabaseClient.from('dues').delete().neq('id', '0');
+              
+              // Seed defaults
+              await supabaseClient.from('meetings').insert(defaultMeetings.map(mapMeetingToDB));
+              await supabaseClient.from('dues').insert(defaultDues.map(mapDuesToDB));
+            } catch (e) {
+              console.error('Supabase sync error on reset:', e);
+            }
+
+            showToast('모든 일정 및 회비 데이터가 리셋되었습니다.', 'info');
+            setCustomConfirm(prev => ({ ...prev, isOpen: false }));
+          },
+          onCancel: () => setCustomConfirm(prev => ({ ...prev, isOpen: false }))
+        });
+      };
+
+      // Save / Update a Meeting
+      const handleSaveMeeting = async (savedItem) => {
+        let updated;
+        if (editingMeeting) {
+          updated = meetings.map(m => m.id === savedItem.id ? savedItem : m).sort((a, b) => new Date(a.date) - new Date(b.date));
+          showToast('일정이 안전하게 수정되었습니다.');
+        } else {
+          updated = [...meetings, savedItem].sort((a, b) => new Date(a.date) - new Date(b.date));
+          showToast('새 모임 일정이 등록되었습니다.');
+        }
+        setMeetings(updated);
+
+        // Supabase sync
+        try {
+          const { error } = await supabaseClient.from('meetings').upsert([mapMeetingToDB(savedItem)]);
+          if (error) console.error('DB upsert error for meeting:', error);
+        } catch (e) {
+          console.error(e);
+        }
+
+        setIsModalOpen(false);
+        setEditingMeeting(null);
+      };
+
+      // Delete a Meeting
+      const handleDeleteMeeting = (id) => {
+        setCustomConfirm({
+          isOpen: true,
+          title: '모임 일정 삭제',
+          message: '선택하신 일정을 일정표에서 완전히 삭제하시겠습니까?\n삭제된 발제 기록은 복구할 수 없습니다.',
+          type: 'danger',
+          confirmText: '삭제하기',
+          cancelText: '취소',
+          onConfirm: async () => {
+            setMeetings(prev => prev.filter(m => m.id !== id));
+            
+            // Supabase sync
+            try {
+              const { error } = await supabaseClient.from('meetings').delete().eq('id', id);
+              if (error) console.error('DB delete error for meeting:', error);
+            } catch (e) {
+              console.error(e);
+            }
+
+            showToast('일정이 삭제되었습니다.', 'error');
+            setCustomConfirm(prev => ({ ...prev, isOpen: false }));
+          },
+          onCancel: () => setCustomConfirm(prev => ({ ...prev, isOpen: false }))
+        });
+      };
+
+      // Shifting Queue Postponement Execution
+      const executeShiftQueue = async (item) => {
+        const sorted = [...meetings].sort((a, b) => new Date(a.date) - new Date(b.date));
+        const targetIndex = sorted.findIndex(m => m.id === item.id);
+        if (targetIndex === -1) return;
+
+        const activeSucceeding = [];
+        for (let i = targetIndex; i < sorted.length; i++) {
+          if (!sorted[i].postponed) {
+            activeSucceeding.push(sorted[i]);
+          }
+        }
+
+        if (activeSucceeding.length < 1) return;
+
+        const contents = activeSucceeding.map(m => ({
+          type: m.type,
+          title: m.title,
+          presenter: m.presenter
+        }));
+
+        const postponed = contents.shift();
+        contents.push(postponed);
+
+        const newMeetings = [...meetings];
+        activeSucceeding.forEach((meeting, idx) => {
+          const m = newMeetings.find(item => item.id === meeting.id);
+          m.type = contents[idx].type;
+          m.title = contents[idx].title;
+          m.presenter = contents[idx].presenter;
+        });
+
+        setMeetings(newMeetings);
+        setPostponeConfirm({ isOpen: false, meeting: null });
+
+        // Supabase sync
+        try {
+          const itemsToUpsert = activeSucceeding.map(meeting => {
+            const m = newMeetings.find(item => item.id === meeting.id);
+            return mapMeetingToDB(m);
+          });
+          const { error } = await supabaseClient.from('meetings').upsert(itemsToUpsert);
+          if (error) console.error('DB upsert error on shift queue:', error);
+        } catch (e) {
+          console.error(e);
+        }
+
+        showToast(`'${item.presenter}' 님의 발제가 맨 마지막 순서로 이동하고 다음 일정들이 당겨졌습니다!`);
+      };
+
+      // Gap-keeping Postponement Execution
+      const executeKeepGap = async (item) => {
+        const updated = meetings.map(m => {
+          if (m.id === item.id) {
+            return { ...m, postponed: true };
+          }
+          return m;
+        });
+        setMeetings(updated);
+        setPostponeConfirm({ isOpen: false, meeting: null });
+
+        // Supabase sync
+        try {
+          const { error } = await supabaseClient.from('meetings').upsert([mapMeetingToDB({ ...item, postponed: true })]);
+          if (error) console.error('DB upsert error on keep gap:', error);
+        } catch (e) {
+          console.error(e);
+        }
+
+        showToast(`'${item.presenter}' 님의 일정이 연기됨 상태로 설정되었습니다.`, 'info');
+      };
+
+      const handlePostponeMeeting = (item) => {
+        setPostponeConfirm({
+          isOpen: true,
+          meeting: item
+        });
+      };
+
+      // Recover a postponed meeting
+      const handleRecoverMeeting = async (item) => {
+        const updated = meetings.map(m => {
+          if (m.id === item.id) {
+            return { ...m, postponed: false };
+          }
+          return m;
+        });
+        setMeetings(updated);
+
+        // Supabase sync
+        try {
+          const { error } = await supabaseClient.from('meetings').upsert([mapMeetingToDB({ ...item, postponed: false })]);
+          if (error) console.error('DB upsert error on recover:', error);
+        } catch (e) {
+          console.error(e);
+        }
+
+        showToast(`'${item.presenter}' 님의 일정이 정상으로 복구되었습니다.`);
+      };
+
+      // Calendar Logic: Calculate days of current month (With safe padded inputs)
+      const calendarDays = useMemo(() => {
+        const startOfMonth = dayjs(`${currentYear}-${String(currentMonth).padStart(2, '0')}-01`);
+        const daysInMonth = startOfMonth.daysInMonth();
+        const startDayOfWeek = startOfMonth.day(); // 0: Sun, 1: Mon, ... 6: Sat
+
+        const days = [];
+
+        // Fill previous month blank days
+        for (let i = startDayOfWeek - 1; i >= 0; i--) {
+          const date = startOfMonth.subtract(i + 1, 'day');
+          days.push({
+            date: date.format('YYYY-MM-DD'),
+            dayNum: date.date(),
+            isCurrentMonth: false,
+            meeting: null
+          });
+        }
+
+        // Fill current month days
+        for (let i = 1; i <= daysInMonth; i++) {
+          const dateStr = dayjs(`${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(i).padStart(2, '0')}`).format('YYYY-MM-DD');
+          const dayMeetings = meetings.filter(m => m.date === dateStr);
+          const activeMeeting = dayMeetings.find(m => !m.postponed) || dayMeetings[0];
+
+          days.push({
+            date: dateStr,
+            dayNum: i,
+            isCurrentMonth: true,
+            meeting: activeMeeting || null
+          });
+        }
+
+        // Fill next month blank days to complete grid
+        const totalSlots = days.length > 35 ? 42 : 35;
+        const remaining = totalSlots - days.length;
+        for (let i = 1; i <= remaining; i++) {
+          const date = startOfMonth.add(1, 'month').date(i);
+          days.push({
+            date: date.format('YYYY-MM-DD'),
+            dayNum: i,
+            isCurrentMonth: false,
+            meeting: null
+          });
+        }
+
+        return days;
+      }, [currentYear, currentMonth, meetings]);
+
+      // Filtered Meetings for List View
+      const filteredMeetings = useMemo(() => {
+        return meetings.filter(m => {
+          const mDate = dayjs(m.date);
+          const matchesMonth = mDate.year() === currentYear && (mDate.month() + 1) === currentMonth;
+          
+          if (!matchesMonth) return false;
+
+          if (typeFilter === '전체') return true;
+          return m.type === typeFilter;
+        });
+      }, [meetings, currentYear, currentMonth, typeFilter]);
+
+      // Month navigation (Sequential arrows)
+      const prevMonth = () => {
+        if (currentMonth === 1) {
+          setCurrentMonth(12);
+          setCurrentYear(prev => prev - 1);
+        } else {
+          setCurrentMonth(prev => prev - 1);
+        }
+        setSelectedDate(null);
+      };
+
+      const nextMonth = () => {
+        if (currentMonth === 12) {
+          setCurrentMonth(1);
+          setCurrentYear(prev => prev + 1);
+        } else {
+          setCurrentMonth(prev => prev + 1);
+        }
+        setSelectedDate(null);
+      };
+
+      return (
+        <div className="flex-1 flex flex-col max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 z-10 animate-fade-in">
+          
+          {/* Header Area */}
+          <header className="flex flex-col lg:flex-row items-center justify-between gap-6 pb-6 mb-8 border-b border-white/5">
+            {/* Brand Logo & Text with Role Badge */}
+            <div className="flex items-center gap-3 w-full lg:w-auto">
+              <div className="relative p-2 bg-orange-500/10 rounded-2xl border border-orange-500/20 animate-flame shrink-0">
+                <Icons.Flame className="w-8 h-8 text-orange-500" />
+              </div>
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-orange-400 via-amber-400 to-rose-500 bg-clip-text text-transparent flex items-center gap-2">
+                  모닥불 <span className="text-sm font-light text-slate-400 bg-white/5 px-2 py-0.5 rounded-full border border-white/5 select-none">Modakbul</span>
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-400 mt-0.5 flex flex-wrap items-center gap-2">
+                  <span>매주 피어나는 지적 성장의 기록, 발제 및 모임 회비 관리</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 select-none ${
+                    isAdmin
+                      ? 'border-orange-500/30 bg-orange-500/10 text-orange-400'
+                      : 'border-slate-500/20 bg-slate-500/5 text-slate-400'
+                  }`}>
+                    {isAdmin ? <Icons.Unlock className="w-3 h-3" /> : <Icons.Lock className="w-3 h-3" />}
+                    {isAdmin ? '관리자 모드' : '조회 모드'}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            {/* Virtual Router Navigation Tab Bar */}
+            <div className="flex items-center gap-1.5 bg-white/5 p-1.5 rounded-2xl border border-white/5 w-full lg:w-auto justify-center">
+              <button
+                onClick={() => setActiveTab('schedule')}
+                className={`py-2 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 transform active:scale-95 ${
+                  activeTab === 'schedule'
+                    ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white shadow-[0_0_15px_rgba(249,115,22,0.3)]'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                }`}
+              >
+                <Icons.Calendar className="w-4 h-4" />
+                일정 관리
+              </button>
+              <button
+                onClick={() => setActiveTab('dues')}
+                className={`py-2 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 transform active:scale-95 ${
+                  activeTab === 'dues'
+                    ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white shadow-[0_0_15px_rgba(249,115,22,0.3)]'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                }`}
+              >
+                <Icons.Flame className="w-4 h-4" />
+                회비 관리
+              </button>
+            </div>
+
+            {/* Admin Login / Session Controls (Right Side) */}
+            <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-center lg:justify-end">
+              {isAdmin ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setIsChangePasswordModalOpen(true)}
+                    className="py-2 px-3.5 rounded-xl text-xs sm:text-sm font-semibold border border-white/10 hover:border-white/20 text-slate-300 hover:bg-white/5 transition-all"
+                  >
+                    비밀번호 변경
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsAdmin(false);
+                      showToast('로그아웃되었습니다.', 'info');
+                    }}
+                    className="py-2 px-3.5 rounded-xl text-xs sm:text-sm font-bold bg-white/5 border border-white/10 hover:border-white/10 text-rose-400 hover:border-rose-500/30 transition-all transform active:scale-95"
+                  >
+                    로그아웃
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setIsLoginModalOpen(true)}
+                  className="py-2 px-3.5 rounded-xl text-xs sm:text-sm font-semibold border border-orange-500/20 hover:border-orange-500/40 text-orange-400 hover:bg-orange-500/5 transition-all flex items-center gap-1.5 transform active:scale-95"
+                >
+                  <Icons.Lock className="w-4 h-4" />
+                  관리자 로그인
+                </button>
+              )}
+
+              {/* Quick Actions (For Schedule & Admin only) */}
+              {activeTab === 'schedule' && isAdmin && (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleGenerateRegularMeetings}
+                    className="py-2 px-3 rounded-xl text-xs font-semibold border border-orange-500/30 hover:border-orange-500 bg-orange-500/5 text-orange-400 hover:bg-orange-500/10 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(249,115,22,0.05)]"
+                  >
+                    <Icons.Sparkles className="w-3.5 h-3.5 text-orange-400" />
+                    정기 일정 자동 생성
+                  </button>
+                  
+                  <button
+                    onClick={() => {
+                      setEditingMeeting(null);
+                      setIsModalOpen(true);
+                    }}
+                    className="py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-orange-500 to-rose-600 text-white hover:shadow-[0_0_20px_rgba(249,115,22,0.35)] transition-all flex items-center gap-1.5 transform active:scale-95"
+                  >
+                    <Icons.Plus className="w-3.5 h-3.5" />
+                    새 일정
+                  </button>
+                </div>
+              )}
+            </div>
+          </header>
+
+          {/* Main Content Area based on Virtual Routing */}
+          <main className="flex-1">
+            {activeTab === 'schedule' ? (
+              <div className="animate-fade-in">
+                {/* Banner alert (Quick Instructions) */}
+                <div className="mb-6 p-4 rounded-2xl glass-panel border-white/5 flex items-start gap-3 bg-gradient-to-r from-orange-500/5 to-transparent">
+                  <Icons.Info className="w-5 h-5 text-orange-400 shrink-0 mt-0.5 animate-pulse" />
+                  <div className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    <strong className="text-orange-400 font-semibold">💡 이용 안내:</strong> 매주 <span className="underline decoration-orange-500 underline-offset-4">수요일</span> 배정을 원칙으로 하되, 해당 월의 <span className="underline decoration-rose-500 underline-offset-4">마지막 회차는 금요일</span>로 자동 조정 배정됩니다. {!isAdmin && <span>현재 일반 모드로 조회 중이며, <span className="font-semibold text-orange-400">데이터 입력 및 일정 관리는 관리자 로그인 후 진행</span>할 수 있습니다.</span>}
+                  </div>
+                </div>
+
+                {/* Grid Layout: Calendar (Left) & List (Right) */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                  
+                  {/* Calendar Grid */}
+                  <section className="lg:col-span-7 space-y-6">
+                    <div className="glass-panel rounded-3xl p-6 shadow-2xl">
+                      <div className="flex items-center justify-between mb-2">
+                        {/* Dropdown Selectors for Year/Month Jump navigation */}
+                        <div className="flex items-center gap-2">
+                          <span className="p-1.5 bg-orange-500/10 rounded-lg text-orange-400">
+                            <Icons.Calendar className="w-5 h-5" />
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={currentYear}
+                              onChange={(e) => { setCurrentYear(Number(e.target.value)); setSelectedDate(null); }}
+                              className="bg-slate-900/60 border border-white/10 rounded-xl px-2.5 py-1 text-sm sm:text-base font-bold focus:outline-none focus:border-orange-500 text-slate-100 cursor-pointer select-none"
+                            >
+                              {[2024, 2025, 2026, 2027, 2028].map(y => (
+                                <option key={y} value={y} className="bg-darkbg text-slate-200">{y}년</option>
+                              ))}
+                            </select>
+                            <select
+                              value={currentMonth}
+                              onChange={(e) => { setCurrentMonth(Number(e.target.value)); setSelectedDate(null); }}
+                              className="bg-slate-900/60 border border-white/10 rounded-xl px-2.5 py-1 text-sm sm:text-base font-bold focus:outline-none focus:border-orange-500 text-orange-400 cursor-pointer select-none"
+                            >
+                              {Array.from({ length: 12 }, (_, i) => i + 1).map(m => (
+                                <option key={m} value={m} className="bg-darkbg text-slate-200">{m}월</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                        
+                        {/* Sequential Micro-navigation Arrows */}
+                        <div className="flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/5">
+                          <button onClick={prevMonth} className="p-2 text-slate-400 hover:text-slate-200 hover:bg-white/5 rounded-lg transition-colors" title="이전 달">
+                            <Icons.ChevronLeft className="w-5 h-5" />
+                          </button>
+                          <div className="px-2 text-xs font-semibold text-slate-400 tracking-wider">
+                            {String(currentMonth).padStart(2, '0')}
+                          </div>
+                          <button onClick={nextMonth} className="p-2 text-slate-400 hover:text-slate-200 hover:bg-white/5 rounded-lg transition-colors" title="다음 달">
+                            <Icons.ChevronRight className="w-5 h-5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Legend */}
+                      <div className="flex flex-wrap items-center gap-3 mb-5 px-3 py-2 bg-white/5 rounded-2xl border border-white/5 text-[10px] sm:text-xs text-slate-400 font-medium w-fit">
+                        <span className="text-[11px] font-bold text-slate-300">구분 범례:</span>
+                        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-orange-500 border border-orange-400/20"></span>도서 (수요일)</span>
+                        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-violet-500 border border-violet-400/20"></span>영화 (수/금요일)</span>
+                        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-500 border border-red-400/20"></span>일정 연기됨</span>
+                      </div>
+
+                      {/* Grid header */}
+                      <div className="grid grid-cols-7 gap-2 text-center mb-2">
+                        {['일', '월', '화', '수', '목', '금', '토'].map((day, idx) => (
+                          <div key={day} className={`text-xs font-semibold uppercase tracking-wider py-1.5 ${idx === 0 ? 'text-rose-500' : idx === 6 ? 'text-blue-400' : 'text-slate-400'}`}>
+                            {day}
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Days grid */}
+                      <div className="grid grid-cols-7 gap-2">
+                        {calendarDays.map((cell, idx) => {
+                          const hasMeeting = !!cell.meeting;
+                          const isToday = cell.date === dayjs().format('YYYY-MM-DD');
+                          const isSelected = selectedDate === cell.date;
+
+                          let bgStyle = 'hover:bg-white/5 text-slate-300';
+                          let borderStyle = 'border-transparent';
+
+                          if (!cell.isCurrentMonth) {
+                            bgStyle = 'text-slate-600 opacity-40';
+                          }
+                          if (isToday) {
+                            borderStyle = 'border-orange-500/60 shadow-[0_0_10px_rgba(249,115,22,0.15)]';
+                          }
+                          if (isSelected) {
+                            bgStyle = 'bg-orange-500/10 text-orange-200';
+                            borderStyle = 'border-orange-500';
+                          }
+
+                          return (
+                            <button
+                              key={idx}
+                              onClick={() => {
+                                if (cell.isCurrentMonth) {
+                                  setSelectedDate(selectedDate === cell.date ? null : cell.date);
+                                  if (cell.meeting) {
+                                    setDayDetail({ isOpen: true, meeting: cell.meeting });
+                                  }
+                                }
+                              }}
+                              disabled={!cell.isCurrentMonth}
+                              className={`min-h-[70px] sm:min-h-[90px] p-2 rounded-2xl glass-panel text-left flex flex-col justify-between transition-all relative group ${bgStyle} ${borderStyle}`}
+                            >
+                              <div className="flex items-center justify-between w-full">
+                                <span className={`text-xs font-bold ${!cell.isCurrentMonth ? '' : idx % 7 === 0 ? 'text-rose-500' : idx % 7 === 6 ? 'text-blue-400' : 'text-slate-400'}`}>
+                                  {cell.dayNum}
+                                </span>
+                                {hasMeeting && (
+                                  <span className={`w-1.5 h-1.5 rounded-full ${cell.meeting.postponed ? 'bg-red-500' : cell.meeting.type === '도서' ? 'bg-orange-500' : 'bg-violet-500'}`} />
+                                )}
+                              </div>
+
+                              {hasMeeting && (
+                                <div className={`mt-1.5 w-full text-[10px] sm:text-xs rounded-lg px-1.5 py-1 text-left flex flex-col justify-center truncate ${
+                                  cell.meeting.postponed
+                                    ? 'bg-red-950/30 border border-red-500/20 text-red-300 opacity-60 group-hover:opacity-100'
+                                    : cell.meeting.type === '도서'
+                                      ? 'bg-orange-500/10 border border-orange-500/20 text-orange-400 group-hover:bg-orange-500/20'
+                                      : 'bg-violet-500/10 border border-violet-500/20 text-violet-400 group-hover:bg-violet-500/20'
+                                } transition-all`}>
+                                  <div className="font-semibold truncate">
+                                    {cell.meeting.postponed ? '[연기] ' + cell.meeting.presenter : cell.meeting.presenter}
+                                  </div>
+                                  <div className="opacity-80 text-[8px] sm:text-[10px] truncate mt-0.5">
+                                    {cell.meeting.title}
+                                  </div>
+                                </div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Schedule Details Feed */}
+                  <section className="lg:col-span-5 space-y-6">
+                    <div className="glass-panel rounded-3xl p-6 shadow-2xl flex flex-col">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                        <div className="flex items-center gap-2">
+                          <span className="p-1.5 bg-rose-500/10 rounded-lg text-rose-400">
+                            <Icons.Flame className="w-5 h-5" />
+                          </span>
+                          <h2 className="text-lg font-bold text-slate-100">발제 관리 대시보드</h2>
+                        </div>
+
+                        <div className="flex p-0.5 bg-white/5 rounded-xl border border-white/5 text-xs font-semibold">
+                          {['전체', '도서', '영화'].map(tab => (
+                            <button
+                              key={tab}
+                              onClick={() => setTypeFilter(tab)}
+                              className={`px-3 py-1.5 rounded-lg transition-colors ${typeFilter === tab ? 'bg-orange-500 text-white shadow-[0_0_10px_rgba(249,115,22,0.2)]' : 'text-slate-400 hover:text-slate-200'}`}
+                            >
+                              {tab}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {selectedDate && (
+                        <div className="mb-4 px-4 py-2.5 bg-orange-500/10 border border-orange-500/20 rounded-xl text-xs flex items-center justify-between text-orange-400 animate-fade-in">
+                          <span className="font-semibold">📌 선택일 필터: {dayjs(selectedDate).format('YYYY년 MM월 DD일')}</span>
+                          <button onClick={() => setSelectedDate(null)} className="hover:underline font-bold text-xs bg-orange-500/10 hover:bg-orange-500/20 px-2 py-0.5 rounded-lg border border-orange-500/20">
+                            필터 해제
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="space-y-4 max-h-[500px] lg:max-h-[600px] overflow-y-auto pr-1">
+                        {filteredMeetings.filter(m => !selectedDate || m.date === selectedDate).length === 0 ? (
+                          selectedDate ? (
+                            <div className="py-12 px-4 text-center border border-dashed border-white/10 rounded-2xl flex flex-col items-center justify-center space-y-4 animate-fade-in">
+                              <Icons.Calendar className="w-10 h-10 text-orange-400" />
+                              <div>
+                                <p className="text-sm font-semibold text-slate-300">이 날짜에는 등록된 발제가 없습니다.</p>
+                                {isAdmin && <p className="text-xs text-slate-500 mt-1">{dayjs(selectedDate).format('YYYY-MM-DD')}에 새로운 일정을 만들까요?</p>}
+                              </div>
+                              
+                              {/* Create shortcut only enabled for Admin */}
+                              {isAdmin && (
+                                <button
+                                  onClick={() => { setEditingMeeting(null); setIsModalOpen(true); }}
+                                  className="py-2 px-4 rounded-xl text-xs font-bold bg-orange-500/10 border border-orange-500/30 hover:border-orange-500 text-orange-400 hover:bg-orange-500/15 transition-all flex items-center gap-1.5"
+                                >
+                                  <Icons.Plus className="w-3.5 h-3.5" />
+                                  해당 날짜에 새 일정 생성
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="py-16 text-center border border-dashed border-white/10 rounded-2xl flex flex-col items-center justify-center">
+                              <Icons.Calendar className="w-12 h-12 text-slate-600 mb-3" />
+                              <p className="text-sm font-semibold text-slate-400">이번 달에 등록된 모임 일정이 없습니다.</p>
+                              {isAdmin && <p className="text-xs text-slate-500 mt-1">상단의 [정기 일정 자동 생성]을 누르거나 [새 일정 추가]로 모임을 기입해 보세요.</p>}
+                            </div>
+                          )
+                        ) : (
+                          filteredMeetings
+                            .filter(m => !selectedDate || m.date === selectedDate)
+                            .map((item) => {
+                              const isPostponed = item.postponed;
+                              return (
+                                <div 
+                                  key={item.id}
+                                  className={`p-4 rounded-2xl glass-panel transition-all duration-300 relative group flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border ${
+                                    isPostponed
+                                      ? 'border-red-950/20 bg-red-950/5 opacity-55 saturate-50 hover:opacity-100 hover:saturate-100'
+                                      : item.type === '도서'
+                                        ? 'hover:border-orange-500/30 hover:shadow-[0_0_15px_rgba(249,115,22,0.15)]'
+                                        : 'hover:border-violet-500/30 hover:shadow-[0_0_15px_rgba(139,92,246,0.15)]'
+                                  }`}
+                                >
+                                  <div className="flex items-start gap-3">
+                                    <div className={`w-12 h-12 rounded-xl border flex flex-col items-center justify-center font-bold shrink-0 ${isPostponed ? 'border-red-500/30 bg-red-500/5 text-red-400' : item.type === '도서' ? 'border-orange-500/30 bg-orange-500/5 text-orange-400' : 'border-violet-500/30 bg-violet-500/5 text-violet-400'}`}>
+                                      <span className="text-[10px] uppercase font-light leading-none">{dayjs(item.date).format('MMM')}</span>
+                                      <span className="text-base font-extrabold leading-none mt-0.5">{dayjs(item.date).format('DD')}</span>
+                                    </div>
+
+                                    <div className="space-y-1">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-xs font-semibold text-slate-400">({item.dayOfWeek})</span>
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${isPostponed ? 'border-red-500/30 bg-red-500/10 text-red-400' : item.type === '도서' ? 'border-orange-500/30 bg-orange-500/10 text-orange-400' : 'border-violet-500/30 bg-violet-500/10 text-violet-400'}`}>{item.type}</span>
+                                        {isPostponed ? (
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-red-500 bg-red-500/20 text-red-200">연기됨</span>
+                                        ) : item.isLastFriday ? (
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-rose-500/30 bg-rose-500/10 text-rose-300">* 마지막주 금요일</span>
+                                        ) : null}
+                                      </div>
+
+                                      <h3 className={`font-semibold text-sm ${isPostponed ? 'line-through text-slate-500' : 'text-slate-100'}`}>{item.title}</h3>
+                                      <div className="text-xs text-slate-400 flex items-center gap-1">
+                                        <span className="font-semibold text-slate-300">{item.presenter}</span> 님 발제
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Action block - Only visible to logged-in Admin */}
+                                  {isAdmin && (
+                                    <div className="flex sm:flex-col items-center justify-end w-full sm:w-auto gap-2 border-t sm:border-t-0 border-white/5 pt-3 sm:pt-0 shrink-0">
+                                      {isPostponed ? (
+                                        <button onClick={() => handleRecoverMeeting(item)} className="flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-semibold border border-orange-500/20 hover:border-orange-500 bg-orange-500/5 hover:bg-orange-500/10 text-orange-400 transition-colors flex items-center justify-center gap-1.5" title="정상 복구"><Icons.Undo className="w-3.5 h-3.5" />복구</button>
+                                      ) : (
+                                        <button onClick={() => handlePostponeMeeting(item)} className="flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-semibold border border-red-500/20 hover:border-red-500 bg-red-500/5 hover:bg-red-500/10 text-red-400 transition-colors flex items-center justify-center gap-1.5" title="일정 미루기"><Icons.Clock className="w-3.5 h-3.5" />연기</button>
+                                      )}
+
+                                      <div className="flex gap-2 flex-1 sm:flex-initial justify-end">
+                                        <button onClick={() => { setEditingMeeting(item); setIsModalOpen(true); }} className="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/5 border border-transparent hover:border-white/10 transition-colors" title="수정"><Icons.Edit className="w-3.5 h-3.5" /></button>
+                                        <button onClick={() => handleDeleteMeeting(item.id)} className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/5 border border-transparent hover:border-red-500/15 transition-colors" title="삭제"><Icons.Trash className="w-3.5 h-3.5" /></button>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
+                        )}
+                      </div>
+
+                      <div className="mt-6 pt-4 border-t border-white/5 flex items-center justify-between">
+                        <div className="text-xs text-slate-500 font-medium">총 <span className="text-slate-300 font-bold">{filteredMeetings.length}</span> 개 세션 등록됨</div>
+                        {isAdmin && <button onClick={handleResetData} className="text-[10px] text-slate-500 hover:text-red-400 hover:underline transition-colors uppercase tracking-widest font-semibold">데이터 공장 초기화</button>}
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            ) : (
+              // Monthly Dues Page View
+              <div className="animate-fade-in">
+                <DuesManager
+                  dues={dues}
+                  setDues={setDues}
+                  showToast={showToast}
+                  triggerConfirm={setCustomConfirm}
+                  isAdmin={isAdmin}
+                />
+              </div>
+            )}
+          </main>
+
+          {/* Footer branding */}
+          <footer className="mt-16 py-8 border-t border-white/5 text-center space-y-2">
+            <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500">
+              <Icons.Flame className="w-3.5 h-3.5 text-orange-500/70" />
+              <span>모닥불 프로젝트 Team Modakbul</span>
+            </div>
+            <p className="text-[10px] text-slate-600">© 2026 Modakbul Meeting & Dues Planner. Designed with gorgeous bonfire vibes.</p>
+          </footer>
+
+          {/* Setup / Add Modal */}
+          <MeetingModal
+            isOpen={isModalOpen}
+            onClose={() => { setIsModalOpen(false); setEditingMeeting(null); }}
+            onSave={handleSaveMeeting}
+            editingMeeting={editingMeeting}
+            activeMonth={activeMonthStr}
+            defaultDateStr={selectedDate}
+          />
+
+          {/* Reusable Mobile Day Detail Popover Modal */}
+          <DayDetailModal
+            isOpen={dayDetail.isOpen}
+            meeting={dayDetail.meeting}
+            onClose={() => setDayDetail({ isOpen: false, meeting: null })}
+            onEdit={(m) => { setEditingMeeting(m); setIsModalOpen(true); }}
+            onPostpone={(m) => handlePostponeMeeting(m)}
+            onRecover={(m) => handleRecoverMeeting(m)}
+            onDelete={(id) => handleDeleteMeeting(id)}
+            isAdmin={isAdmin}
+          />
+
+          {/* Custom Informational/Confirm Modal */}
+          <CustomConfirmModal
+            isOpen={customConfirm.isOpen}
+            title={customConfirm.title}
+            message={customConfirm.message}
+            type={customConfirm.type}
+            confirmText={customConfirm.confirmText}
+            cancelText={customConfirm.cancelText}
+            onConfirm={customConfirm.onConfirm}
+            onCancel={customConfirm.onCancel}
+          />
+
+          {/* Custom Postponement Options Modal */}
+          <PostponeConfirmModal
+            isOpen={postponeConfirm.isOpen}
+            presenterName={postponeConfirm.meeting ? postponeConfirm.meeting.presenter : ''}
+            onShiftQueue={() => executeShiftQueue(postponeConfirm.meeting)}
+            onKeepGap={() => executeKeepGap(postponeConfirm.meeting)}
+            onCancel={() => setPostponeConfirm({ isOpen: false, meeting: null })}
+          />
+
+          {/* Admin Login Modal */}
+          <LoginModal
+            isOpen={isLoginModalOpen}
+            onClose={() => setIsLoginModalOpen(false)}
+            onLogin={() => {
+              setIsAdmin(true);
+              showToast('관리자로 로그인되었습니다.');
+            }}
+            adminPassword={adminPassword}
+          />
+
+          {/* Admin Change Password Modal */}
+          <ChangePasswordModal
+            isOpen={isChangePasswordModalOpen}
+            onClose={() => setIsChangePasswordModalOpen(false)}
+            onChangePassword={async (newPw) => {
+              setAdminPassword(newPw);
+              
+              // Sync password to Supabase settings table
+              try {
+                const { error } = await supabaseClient
+                  .from('settings')
+                  .upsert([{ key: 'admin_password', value: newPw }]);
+                if (error) console.error('DB password save error:', error);
+              } catch (e) {
+                console.error(e);
+              }
+              
+              showToast('비밀번호가 안전하게 변경되었습니다.');
+            }}
+            currentPassword={adminPassword}
+            triggerConfirm={setCustomConfirm}
+          />
+
+          {/* Toast Alert */}
+          {toast && (
+            <Toast
+              message={toast.message}
+              type={toast.type}
+              onClose={() => setToast(null)}
+            />
+          )}
+
+        </div>
+      );
+    }
+
+    // Render the App
+    const rootElement = document.getElementById('root');
+    const root = ReactDOM.createRoot(rootElement);
+    root.render(<App />);
+
+    /* Canvas Sparks Animation */
+    function initSparks() {
+      const canvas = document.getElementById('sparks-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+
+      let width = (canvas.width = window.innerWidth);
+      let height = (canvas.height = window.innerHeight);
+
+      window.addEventListener('resize', () => {
+        width = (canvas.width = window.innerWidth);
+        height = (canvas.height = window.innerHeight);
+      });
+
+      class Spark {
+        constructor() {
+          this.reset();
+        }
+
+        reset() {
+          this.x = Math.random() * width;
+          this.y = height + Math.random() * 50;
+          this.size = Math.random() * 2 + 0.5;
+          this.speedY = -(Math.random() * 1.5 + 0.5);
+          this.speedX = Math.random() * 0.8 - 0.4;
+          this.life = Math.random() * 200 + 100;
+          this.maxLife = this.life;
+          this.alpha = Math.random() * 0.5 + 0.2;
+          this.hue = Math.random() * 15 + 15; // cozy gold/orange
+        }
+
+        update() {
+          this.y += this.speedY;
+          this.x += this.speedX + Math.sin(this.y / 30) * 0.2;
+          this.life--;
+          this.alpha = (this.life / this.maxLife) * 0.6;
+
+          if (this.life <= 0 || this.x < 0 || this.x > width || this.y < 0) {
+            this.reset();
+          }
+        }
+
+        draw() {
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+          ctx.fillStyle = `hsla(${this.hue}, 100%, 60%, ${this.alpha})`;
+          ctx.shadowBlur = this.size * 3;
+          ctx.shadowColor = `hsl(${this.hue}, 100%, 50%)`;
+          ctx.fill();
+        }
+      }
+
+      const sparksCount = 45;
+      const sparks = [];
+      for (let i = 0; i < sparksCount; i++) {
+        sparks.push(new Spark());
+      }
+
+      function animate() {
+        ctx.clearRect(0, 0, width, height);
+        ctx.shadowBlur = 0; // Reset shadow for efficiency
+        for (let i = 0; i < sparksCount; i++) {
+          sparks[i].update();
+          sparks[i].draw();
+        }
+        requestAnimationFrame(animate);
+      }
+
+      animate();
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', initSparks);
+    } else {
+      initSparks();
+    }
+
+  </script>
+</body>
+</html>
